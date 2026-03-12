@@ -1,0 +1,178 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>打ち込み写経</title>
+    <style>
+        :root {
+            --sumi-color: #2b2b2b;
+            --paper-color: #f9f4ef;
+        }
+        body {
+            font-family: "Hiragino Mincho ProN", "MS Mincho", serif;
+            background-color: #dcd3cb;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            height: 100vh;
+            margin: 0;
+        }
+        #game-container {
+            background-color: var(--paper-color);
+            width: 90%;
+            max-width: 600px;
+            padding: 40px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.2);
+            border-radius: 8px;
+            text-align: center;
+            min-height: 400px;
+            position: relative;
+        }
+        .screen { display: none; }
+        .active { display: block; }
+
+        h1 { color: var(--sumi-color); border-bottom: 2px solid var(--sumi-color); padding-bottom: 10px; }
+        
+        #target-kanji {
+            font-size: 80px;
+            margin: 20px 0;
+            color: var(--sumi-color);
+            height: 100px;
+        }
+        input[type="text"] {
+            font-size: 24px;
+            padding: 10px;
+            width: 100px;
+            text-align: center;
+            border: 2px solid #ccc;
+            outline: none;
+        }
+        .btn {
+            padding: 12px 24px;
+            font-size: 18px;
+            cursor: pointer;
+            margin: 10px;
+            border: none;
+            border-radius: 4px;
+            transition: 0.3s;
+        }
+        .btn-start { background-color: #5d627b; color: white; }
+        .btn-submit { background-color: var(--sumi-color); color: white; }
+        .btn-pass { background-color: #5d627b; color: white; }
+        
+        #progress { margin-top: 20px; color: #666; }
+        #timer-display { font-weight: bold; color: #8b0000; font-size: 1.2em; }
+
+        .result-item { margin: 15px 0; font-size: 24px; font-weight: bold; }
+        .pass-list { color: #8b0000; word-break: break-all; font-weight: normal; font-size: 18px; }
+    </style>
+</head>
+<body>
+
+<div id="game-container">
+    <div id="start-screen" class="screen active">
+        <h1>打ち込み写経</h1>
+        <p>般若心経の文字を一文字ずつ打ち込み、徳を積みましょう。</p>
+        <button class="btn btn-start" onclick="startGame()">修行を始める</button>
+    </div>
+
+    <div id="play-screen" class="screen">
+        <div id="timer-display">時間: 0分0秒</div>
+        <div id="target-kanji"></div>
+        <div>
+            <input type="text" id="kanji-input" autocomplete="off" placeholder="入力">
+        </div>
+        <button class="btn btn-submit" onclick="submitKanji()">書く</button>
+        <button class="btn btn-pass" onclick="passKanji()">パス</button>
+        <div id="progress"></div>
+    </div>
+
+    <div id="result-screen" class="screen">
+        <h1>満願成就</h1>
+        <div class="result-item">修行時間: <span id="final-time"></span></div>
+        <div class="result-item" style="font-size: 18px;">パスした漢字:</div>
+        <div id="final-passes" class="pass-list"></div>
+        <button class="btn btn-start" onclick="location.reload()">もう一度修行する</button>
+    </div>
+</div>
+
+<script>
+    const sutra = "仏説摩訶般若波羅蜜多心経照見五蘊皆空度一切苦厄舎利子色不異空空不異色色即是空空即是色受想行識亦復如是舎利子是諸法空相不生不滅不垢不浄不増不減是故空中無色無受想行識無眼耳鼻舌身意無色声香味触法無眼界乃至無意識界無無明亦無無明尽乃至無老死亦無老死尽無苦集滅道無智亦無得以無所得故菩提薩埵依般若波羅蜜多故心無罣礙無罣礙故無有恐怖遠離一切顛倒夢想究竟涅槃三世諸仏依般若波羅蜜多故得阿耨多羅三藐三菩提故知般若波羅蜜多是大神呪是大明呪是無上呪是無等等呪能除一切苦真実不虚故説般若波羅蜜多呪即説呪曰羯諦羯諦波羅羯諦波羅僧羯諦菩提薩婆訶般若心経";
+    
+    let currentIndex = 0;
+    let startTime;
+    let timerInterval;
+    let passedKanji = [];
+
+    const startScreen = document.getElementById('start-screen');
+    const playScreen = document.getElementById('play-screen');
+    const resultScreen = document.getElementById('result-screen');
+    const targetDisplay = document.getElementById('target-kanji');
+    const inputField = document.getElementById('kanji-input');
+    const progressDisplay = document.getElementById('progress');
+    const timerDisplay = document.getElementById('timer-display');
+
+    inputField.addEventListener('keypress', (e) => {
+        if (e.key === 'Enter') submitKanji();
+    });
+
+    // 秒数を「○分○秒」の形式に変換する関数
+    function formatTime(totalSeconds) {
+        const minutes = Math.floor(totalSeconds / 60);
+        const seconds = Math.floor(totalSeconds % 60);
+        return `${minutes}分${seconds}秒`;
+    }
+
+    function startGame() {
+        startScreen.classList.remove('active');
+        playScreen.classList.add('active');
+        startTime = Date.now();
+        timerInterval = setInterval(updateTimer, 500); // 0.5秒おきに更新
+        showKanji();
+        inputField.focus();
+    }
+
+    function updateTimer() {
+        const elapsed = (Date.now() - startTime) / 1000;
+        timerDisplay.innerText = `時間: ${formatTime(elapsed)}`;
+    }
+
+    function showKanji() {
+        if (currentIndex < sutra.length) {
+            targetDisplay.innerText = sutra[currentIndex];
+            progressDisplay.innerText = `${currentIndex + 1} / ${sutra.length} 文字目`;
+        } else {
+            endGame();
+        }
+    }
+
+    function submitKanji() {
+        const input = inputField.value.trim();
+        if (input === sutra[currentIndex]) {
+            currentIndex++;
+            inputField.value = "";
+            showKanji();
+        }
+    }
+
+    function passKanji() {
+        passedKanji.push(sutra[currentIndex]);
+        currentIndex++;
+        inputField.value = "";
+        showKanji();
+    }
+
+    function endGame() {
+        clearInterval(timerInterval);
+        const finalElapsed = (Date.now() - startTime) / 1000;
+        playScreen.classList.remove('active');
+        resultScreen.classList.add('active');
+        
+        document.getElementById('final-time').innerText = formatTime(finalElapsed);
+        document.getElementById('final-passes').innerText = passedKanji.length > 0 ? passedKanji.join('、') : "なし（皆勤賞！）";
+    }
+</script>
+
+</body>
+</html>
